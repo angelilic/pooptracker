@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#F4C7AB">
+<meta charset="UTF-8">
+<title>PoopTracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Baloo 2',cursive;background:#FDF6F0;color:#4A4A4A;text-align:center;transition:background-color 0.6s;}
+h1{margin-top:20px;}
+.hidden{display:none;}
+.card{background:white;border-radius:24px;width:300px;padding:20px;margin:20px auto;box-shadow:0 8px 20px rgba(0,0,0,0.08);position:relative;overflow:visible;}
+.avatar{font-size:3rem;margin-bottom:10px;cursor:pointer;}
+.count{font-size:2.6rem;font-weight:700;margin:6px 0;position:relative;}
+button{background:#F4C7AB;border:none;border-radius:18px;padding:8px 14px;font-size:0.9rem;cursor:pointer;margin:4px;}
+button.small{font-size:0.8rem;padding:6px 10px;}
+.pop{animation:popCount 0.3s ease forwards;}
+@keyframes popCount{0%{transform:scale(1);}50%{transform:scale(1.5);}100%{transform:scale(1);}}
+.entry{background:white;padding:10px;border-radius:14px;margin-bottom:8px;font-size:0.8rem;}
+.entry-actions{text-align:right;}
+.filters{max-width:300px;margin:10px auto;text-align:left;font-size:0.8rem;}
+.options{margin:10px 0;text-align:left;}
+.sparkle{position:absolute;font-size:1rem;animation:floatUp 0.6s ease forwards;pointer-events:none;}
+@keyframes floatUp{0%{opacity:1;transform:translateY(0);}100%{opacity:0;transform:translateY(-40px) rotate(20deg);}}
+</style>
+</head>
+<body>
+
+<!-- SETUP -->
+<div id="setup">
+  <h1>🤙🏻 Benvenuta</h1>
+  <div class="card">
+    <div style="margin-bottom:10px;">Scegli un avatar:</div>
+    <div id="avatarSelect" class="avatar">👑</div>
+    <button onclick="chooseAvatar()">Cambia emoji</button><br><br>
+    <input type="text" id="nicknameInput" placeholder="Scegli un nickname"><br><br>
+    <button onclick="saveProfile()">Inizia</button>
+  </div>
+</div>
+
+<!-- HOME -->
+<div id="home" class="hidden">
+  <h1>💩 PoopTracker</h1>
+  <div class="card" id="homeCard">
+    <div id="avatarDisplay" class="avatar">👑</div>
+    <div id="nickname" style="font-weight:700;"></div>
+    <div class="count" id="count">0</div>
+
+    <div class="options">
+      <strong>Dove</strong><br>
+      <label><input type="radio" name="place" value="Casa" checked> Casa</label>
+      <label><input type="radio" name="place" value="Fuori casa"> Fuori casa</label>
+    </div>
+
+    <div class="options">
+      <strong>Difficoltà</strong><br>
+      <label><input type="radio" name="difficulty" value="1" checked> 1</label>
+      <label><input type="radio" name="difficulty" value="2"> 2</label>
+      <label><input type="radio" name="difficulty" value="3"> 3</label>
+      <label><input type="radio" name="difficulty" value="4"> 4</label>
+      <label><input type="radio" name="difficulty" value="5"> 5</label>
+    </div>
+
+    <button onclick="addPoop()">💩 FATTA</button>
+    <button onclick="showHistory()">📜 Cronologia</button>
+    <button onclick="showTheme()">🎨 Tema</button>
+  </div>
+</div>
+
+<!-- HISTORY -->
+<div id="history" class="hidden">
+  <h1>📜 Cronologia</h1>
+  <div class="filters">
+    <strong>Filtri</strong><br>
+    <label><input type="checkbox" id="filterCasa" checked> Casa</label>
+    <label><input type="checkbox" id="filterFuori" checked> Fuori casa</label>
+  </div>
+  <div id="historyList"></div>
+  <button onclick="goHome()">⬅️ Torna</button>
+</div>
+
+<!-- THEME -->
+<div id="theme" class="hidden">
+  <h1>🎨 Tema</h1>
+  <div class="card">
+    <label>Colore sfondo:</label><br>
+    <input type="color" id="bgPicker" onchange="changeBackground(this.value)"><br><br>
+    <button onclick="goHome()">⬅️ Torna</button>
+  </div>
+</div>
+
+<script>
+let avatars = ["👑","🧒🏻","👧🏻","👻","👽","💎","👸🏻","🎀"];
+let profile = JSON.parse(localStorage.getItem("profile"))||null;
+let poops = JSON.parse(localStorage.getItem("poops"))||[];
+let editIndex = null;
+
+function chooseAvatar(){
+  let current = avatars.indexOf(document.getElementById("avatarSelect").textContent);
+  current = (current+1)%avatars.length;
+  document.getElementById("avatarSelect").textContent = avatars[current];
+}
+
+function saveProfile(){
+  const name = document.getElementById("nicknameInput").value.trim();
+  if(!name){alert("Inserisci un nickname 👀"); return;}
+  profile = {name, avatar: document.getElementById("avatarSelect").textContent};
+  localStorage.setItem("profile",JSON.stringify(profile));
+  showHome();
+}
+
+function showHome(){
+  document.getElementById("setup").classList.add("hidden");
+  document.getElementById("history").classList.add("hidden");
+  document.getElementById("theme").classList.add("hidden");
+  document.getElementById("home").classList.remove("hidden");
+  document.getElementById("nickname").textContent = profile.name;
+  document.getElementById("avatarDisplay").textContent = profile.avatar;
+  document.getElementById("count").textContent = poops.length;
+  const savedColor=localStorage.getItem("bgColor");
+  if(savedColor) document.body.style.background = savedColor;
+  renderHistory();
+}
+
+function addPoop(){
+  const place = document.querySelector('input[name="place"]:checked').value;
+  const difficulty = document.querySelector('input[name="difficulty"]:checked').value;
+  if(editIndex!==null){
+    poops[editIndex].place = place;
+    poops[editIndex].difficulty = difficulty;
+    editIndex = null;
+  } else {
+    poops.push({date:new Date().toISOString(), place, difficulty});
+  }
+  localStorage.setItem("poops",JSON.stringify(poops));
+
+  // Aggiorna contatore
+  const countEl=document.getElementById("count");
+  countEl.textContent=poops.length;
+  countEl.classList.add("pop");
+  setTimeout(()=>countEl.classList.remove("pop"),300);
+  
+  // Animazione stelline
+  createSparkles();
+
+  navigator.vibrate?.(60);
+}
+
+function createSparkles(){
+  const card = document.getElementById("homeCard");
+  for(let i=0;i<6;i++){
+    const star = document.createElement("div");
+    star.className="sparkle";
+    star.textContent="✨";
+    star.style.left = Math.random() * 200 + "px";
+    star.style.bottom = "30px";
+    card.appendChild(star);
+    setTimeout(()=>star.remove(),600);
+  }
+}
+
+function showHistory(){
+  document.getElementById("home").classList.add("hidden");
+  document.getElementById("history").classList.remove("hidden");
+  renderHistory();
+}
+
+function renderHistory(){
+  const list = document.getElementById("historyList");
+  list.innerHTML = "";
+  poops.slice().reverse().forEach((p,i)=>{
+    if((!document.getElementById("filterCasa").checked && p.place==="Casa")||
+       (!document.getElementById("filterFuori").checked && p.place==="Fuori casa")) return;
+    const index = poops.length-1-i;
+    const d = new Date(p.date);
+    const div = document.createElement("div");
+    div.className="entry";
+    div.innerHTML = `💩 ${d.toLocaleString()}<br>📍 ${p.place} · ⭐ ${p.difficulty}
+      <div class="entry-actions">
+        <button class="small" onclick="editPoop(${index})">✏️</button>
+        <button class="small" onclick="deletePoop(${index})">🗑️</button>
+      </div>`;
+    list.appendChild(div);
+  });
+}
+
+function editPoop(i){
+  const p = poops[i];
+  document.querySelector(`input[name="place"][value="${p.place}"]`).checked = true;
+  document.querySelector(`input[name="difficulty"][value="${p.difficulty}"]`).checked = true;
+  editIndex = i;
+  showHome();
+}
+
+function deletePoop(i){
+  poops.splice(i,1);
+  localStorage.setItem("poops",JSON.stringify(poops));
+  document.getElementById("count").textContent = poops.length;
+  renderHistory();
+}
+
+function changeBackground(color){
+  document.body.style.background = color;
+  localStorage.setItem("bgColor", color);
+}
+
+function showTheme(){
+  document.getElementById("home").classList.add("hidden");
+  document.getElementById("theme").classList.remove("hidden");
+}
+
+function goHome(){
+  document.getElementById("home").classList.remove("hidden");
+  document.getElementById("history").classList.add("hidden");
+  document.getElementById("theme").classList.add("hidden");
+  renderHistory();
+}
+
+document.getElementById("filterCasa").onchange = renderHistory;
+document.getElementById("filterFuori").onchange = renderHistory;
+
+if(profile) showHome();
+</script>
+
+</body>
+</html>
